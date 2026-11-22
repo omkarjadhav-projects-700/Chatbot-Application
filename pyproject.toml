@@ -1,0 +1,26 @@
+[project]
+name = "chatbot-application"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Omkar Kailas Jadhav", email = "omkarjadhav.projects@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.162.4",
+    "langchain-openrouter>=0.2.9",
+    "python-dotenv>=1.2.4",
+]
+
+[project.scripts]
+chatbot-application = "chatbot_application:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+]
