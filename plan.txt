@@ -1,0 +1,34 @@
+# Production chatbot implementation plan
+
+## Summary
+
+Replace the empty Chainlit-era application with a React and TypeScript frontend in `frontend/`, a FastAPI REST backend in `backend/`, and PostgreSQL conversation storage. Users sign in with GitHub; anyone with a GitHub account can register. Deploy the app on a Linux server with Docker Compose.
+
+Factual questions require Tavily evidence. The app cites sources and declines to present an answer as verified when search fails or the evidence is inadequate. No system can guarantee that every answer is reliable, so the implementation makes evidence and uncertainty visible.
+
+## Implementation
+
+- **Backend and REST API:** FastAPI, async SQLAlchemy, PostgreSQL, and Alembic. Provide versioned auth, conversation, and nested message endpoints. Validate UUID path parameters, bounded `limit`/`offset` query parameters, and JSON request bodies. Enforce conversation ownership on every read, write, and delete.
+- **Persistence:** Store users by immutable GitHub ID, server-side sessions, conversations, and messages with source metadata. Add migrations and indexes. Keep conversations until the user deletes them; delete a conversation and its messages together.
+- **GitHub login:** Server-side OAuth authorization-code flow with PKCE S256 and one-time state validation. Keep OAuth credentials on the backend; issue an opaque, revocable session cookie with `HttpOnly`, `Secure`, and `SameSite` settings. Require CSRF protection for cookie-authenticated state changes.
+- **Chat and search API:** Implement `GET /api/v1/auth/github/login`, `GET /api/v1/auth/github/callback`, `GET /api/v1/auth/me`, `GET /api/v1/auth/csrf`, and `POST /api/v1/auth/logout`; `GET` and `POST /api/v1/conversations`; `GET` and `DELETE /api/v1/conversations/{conversation_id}`; `GET` and `POST /api/v1/conversations/{conversation_id}/messages`; and `/health/live` and `/health/ready`. Search every message except plain greetings and clearly non-factual creative requests; ambiguous requests default to search. If Tavily fails or returns inadequate evidence, return a clear limitation instead of an unsourced factual answer. Check citations against the returned source list.
+- **LLM and guardrails:** Use OpenRouter with a configurable model. Embed NVIDIA NeMo Guardrails in FastAPI with input jailbreak checks and output safety/evidence checks. Buffer the answer until checks finish; block or safely decline if checks fail.
+- **Frontend:** Build a responsive, accessible React/TypeScript single-page app with GitHub sign-in, conversation list, new chat, message history, source links, and conversation deletion. Use same-origin API requests and do not put credentials or session tokens in browser storage.
+- **Hosting and operations:** Use Docker Compose for FastAPI, PostgreSQL, and a Caddy frontend/reverse-proxy container that serves the built React app and handles production HTTPS. Add health checks, persistent PostgreSQL storage, structured request logs that exclude prompts and secrets, and configurable per-user/IP throttles plus Tavily quotas.
+- **Configuration guide:** Add placeholder-only `.env.example` values and a README/runbook covering GitHub OAuth app setup and callback URL, OpenRouter and Tavily keys, domain/DNS, generated session secrets, migrations, Compose startup, health checks, and database backup/restore. Do not read, replace, or commit `.env`; production startup must reject missing or weak required secrets.
+
+## Interfaces and acceptance criteria
+
+- The React app can sign in, create a conversation, send a message, reload history, cite sources, and delete a conversation.
+- API validation returns consistent client errors; inaccessible or another user's conversation returns `404`.
+- Search failures and NeMo failures do not silently bypass checks or return unchecked factual answers.
+- No credentials are committed or exposed to frontend code.
+- Docker Compose starts the app with PostgreSQL data persisted and readiness confirms database connectivity.
+
+## Test plan
+
+Implement test-first: add a failing test for each behavior before its production code. Cover OAuth state/PKCE and session revocation; CSRF; ownership and deletion; REST validation; search routing, citation integrity, and Tavily failures; guardrail refusal/failure; UI login/chat/history/error states; and an end-to-end browser flow. CI runs backend/frontend checks and builds production containers.
+
+## Skills and assumptions
+
+Use the downloaded `writing-plans`, `test-driven-development`, `frontend-design`, `webapp-testing`, and `verification-before-completion` skills. Assume a single Linux Docker Compose host, OpenRouter, any GitHub account may register, factual questions require Tavily, NeMo runs as an embedded Python library, chat returns JSON after checks, and conversations remain until deleted. Treat the current zero-byte app files as replaceable scaffolding; preserve unrelated work and `.env`.

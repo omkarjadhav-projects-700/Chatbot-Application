@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.vite
+.npm-cache
+.env
+.env.*
+!.env.example
+.git
