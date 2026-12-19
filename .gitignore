@@ -218,3 +218,36 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+
+
+# Environment and secrets
+.env.*
+.uv-cache/
+.npm-cache/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo
+backend/.venv/
+!.env.example
+.envrc
+
+# Local databases and data
+*.sqlite
+*.sqlite3
+*.db
+
+# Application logs
+logs/
+*.log
+
+# IDE and editor files
+.idea/
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

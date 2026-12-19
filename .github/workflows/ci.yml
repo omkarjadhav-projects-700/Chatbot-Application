@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install backend dependencies
+        run: uv sync --project backend --locked --group dev
+      - name: Check backend style
+        run: uv run --project backend --no-sync ruff check backend/src backend/tests
+      - name: Test backend
+        run: uv run --project backend --no-sync pytest backend/tests -q
+      - name: Audit Python dependencies
+        run: uv run --project backend --no-sync pip-audit
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=high
+      - name: Check and test frontend
+        working-directory: frontend
+        run: npm run typecheck && npm run test
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Build API image
+        run: docker build -f backend/Dockerfile backend
+      - name: Build web image
+        run: docker build -f frontend/Dockerfile frontend
