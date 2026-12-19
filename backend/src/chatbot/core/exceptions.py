@@ -10,3 +10,7 @@ class SearchUnavailable(Exception):
 
 class GuardrailBlocked(Exception):
     pass
+
+
+class AnswerUnavailable(Exception):
+    pass

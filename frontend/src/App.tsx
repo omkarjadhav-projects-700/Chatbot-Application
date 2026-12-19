@@ -1,11 +1,25 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import type { Conversation, Message, User } from "./types";
+import type { Conversation, Message, ModelProvider, ProviderOption, User } from "./types";
+
+const PROVIDER_STORAGE_KEY = "benzene.model-provider";
+
+function savedProvider(): ModelProvider {
+  return window.localStorage.getItem(PROVIDER_STORAGE_KEY) === "groq" ? "groq" : "openrouter";
+}
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(
     new Date(value),
   );
+}
+
+function sourceDomain(value: string): string {
+  try {
+    return new URL(value).hostname.replace(/^www\./, "");
+  } catch {
+    return value;
+  }
 }
 
 export default function App() {
@@ -18,11 +32,20 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [provider, setProvider] = useState<ModelProvider>(savedProvider);
+  const [providerOptions, setProviderOptions] = useState<ProviderOption[]>([]);
 
   const activeConversation = useMemo(
     () => conversations.find((item) => item.id === activeId) ?? null,
     [activeId, conversations],
   );
+  const filteredConversations = useMemo(() => {
+    const query = conversationSearch.trim().toLocaleLowerCase();
+    return query
+      ? conversations.filter((item) => item.title.toLocaleLowerCase().includes(query))
+      : conversations;
+  }, [conversationSearch, conversations]);
 
   const refreshConversations = useCallback(async () => {
     const page = await api.conversations();
@@ -37,6 +60,20 @@ export default function App() {
       .then(async (current) => {
         if (!mounted) return;
         setUser(current);
+        try {
+          const options = await api.providers();
+          if (!mounted) return;
+          setProviderOptions(options);
+          const selected = options.find(
+            (option) => option.id === savedProvider() && option.available,
+          );
+          const preferred =
+            selected?.id ?? options.find((option) => option.available)?.id ?? "openrouter";
+          setProvider(preferred);
+          window.localStorage.setItem(PROVIDER_STORAGE_KEY, preferred);
+        } catch {
+          if (mounted) setProviderOptions([]);
+        }
         const items = await refreshConversations();
         if (mounted && items.length > 0) setActiveId(items[0].id);
       })
@@ -68,6 +105,7 @@ export default function App() {
 
   async function startConversation() {
     setError(null);
+    setConversationSearch("");
     try {
       const conversation = await api.createConversation();
       setConversations((current) => [conversation, ...current]);
@@ -102,7 +140,7 @@ export default function App() {
         conversationId = created.id;
         setConversations((current) => [created, ...current]);
       }
-      const response = await api.sendMessage(conversationId, content);
+      const response = await api.sendMessage(conversationId, content, provider);
       setMessages((current) => [
         ...current.filter((message) => message.id !== temporaryId),
         response.user_message,
@@ -122,6 +160,11 @@ export default function App() {
     } finally {
       setSending(false);
     }
+  }
+
+  function changeProvider(nextProvider: ModelProvider) {
+    setProvider(nextProvider);
+    window.localStorage.setItem(PROVIDER_STORAGE_KEY, nextProvider);
   }
 
   async function removeConversation(id: string) {
@@ -158,35 +201,43 @@ export default function App() {
   if (!user) {
     return (
       <main className="login-screen">
+        <a href="/" className="login-brand" aria-label="Benzene home">
+          <BenzeneMark className="benzene-mark" />
+          <span>Benzene</span>
+        </a>
         <section className="login-panel" aria-labelledby="login-title">
-          <div className="brand-mark" aria-hidden="true">F</div>
-          <p className="eyebrow">A research desk for curious minds</p>
-          <h1 id="login-title">Follow the evidence.</h1>
+          <p className="eyebrow">A quieter place to think</p>
+          <h1 id="login-title">Sign in to Benzene</h1>
           <p className="login-copy">
-            Ask a question, get a considered answer, and see the sources behind it.
+            Continue with GitHub to explore questions, keep your conversations, and revisit the sources behind each answer.
           </p>
           <a className="github-button" href="/api/v1/auth/github/login">
             <GithubMark />
             Continue with GitHub
           </a>
-          <p className="login-note">Your conversations are private to your account.</p>
+          <div className="login-divider"><span />Private to your account<span /></div>
+          <p className="login-note">New to Benzene? Your account is created securely through GitHub.</p>
         </section>
-        <div className="login-aside" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <span className="aside-note">Notes grounded in sources</span>
-        </div>
+        <p className="login-footer">Thoughtful answers begin with good questions.</p>
       </main>
     );
   }
 
   return (
     <main className="app-shell">
+      {mobileSidebarOpen && (
+        <button
+          className="sidebar-backdrop"
+          type="button"
+          aria-label="Close conversation list"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
       <aside className={`sidebar ${mobileSidebarOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-top">
-          <a href="/" className="wordmark" aria-label="Fieldnotes home">
-            <span className="brand-mark small" aria-hidden="true">F</span>
-            <span>Fieldnotes</span>
+          <a href="/" className="wordmark" aria-label="Benzene home">
+            <BenzeneMark className="benzene-mark" />
+            <span className="wordmark-copy">Benzene<span>Research chat</span></span>
           </a>
           <button
             className="icon-button mobile-close"
@@ -199,11 +250,31 @@ export default function App() {
           </button>
         </div>
 
-        <div className="conversation-heading">Your conversations</div>
+        <div className="conversation-heading">
+          <span>Conversations</span>
+          <span className="conversation-count">{conversations.length}</span>
+        </div>
+        {conversations.length > 0 && (
+          <label className="conversation-search">
+            <SearchMark />
+            <input
+              type="search"
+              aria-label="Search conversations"
+              placeholder="Find a conversation"
+              value={conversationSearch}
+              onChange={(event) => setConversationSearch(event.target.value)}
+            />
+          </label>
+        )}
         <nav className="conversation-list" aria-label="Your conversations">
           {conversations.length === 0 ? (
-            <p className="empty-sidebar">Your saved conversations will appear here.</p>
-          ) : conversations.map((conversation) => (
+            <div className="empty-sidebar">
+              <span className="empty-sidebar-mark" aria-hidden="true">↳</span>
+              <p>Your research threads will collect here.</p>
+            </div>
+          ) : filteredConversations.length === 0 ? (
+            <p className="empty-sidebar">No conversations match “{conversationSearch}”.</p>
+          ) : filteredConversations.map((conversation) => (
             <div
               className={`conversation-row ${activeId === conversation.id ? "selected" : ""}`}
               key={conversation.id}
@@ -218,6 +289,7 @@ export default function App() {
                 }}
                 aria-current={activeId === conversation.id ? "page" : undefined}
               >
+                <span className="conversation-marker" aria-hidden="true" />
                 <span className="conversation-title">{conversation.title}</span>
                 <span className="conversation-date">{formatDate(conversation.updated_at)}</span>
               </button>
@@ -253,9 +325,29 @@ export default function App() {
             onClick={() => setMobileSidebarOpen(true)}
           >☰</button>
           <div className="topbar-context">
-            <span className="status-dot" /> Evidence-first answers
+            <BenzeneMark className="benzene-mark topbar-mark" />
+            <span>Benzene</span>
+            <span className="topbar-divider" aria-hidden="true">/</span>
+            <span className="topbar-section">Research</span>
           </div>
-          <span className="topbar-model">Research mode</span>
+          <div className="topbar-actions">
+            <label className="provider-control">
+              <span>Provider</span>
+              <select
+                aria-label="Model provider"
+                value={provider}
+                onChange={(event) => changeProvider(event.target.value as ModelProvider)}
+                disabled={sending || providerOptions.length === 0}
+              >
+                {providerOptions.map((option) => (
+                  <option key={option.id} value={option.id} disabled={!option.available}>
+                    {option.available ? option.name : `${option.name} · needs setup`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="topbar-mode"><LockMark /> Private workspace</div>
+          </div>
         </header>
 
         <div className="chat-column">
@@ -270,17 +362,35 @@ export default function App() {
           <div className="messages" aria-live="polite" aria-label="Conversation messages">
             {messages.length === 0 && !sending ? (
               <div className="welcome-note">
-                <div className="welcome-glyph" aria-hidden="true">↗</div>
-                <h2>Where should we begin?</h2>
-                <p>Ask about something you want to understand. Factual answers include sources.</p>
+                <div className="welcome-glyph" aria-hidden="true"><BenzeneMark className="benzene-mark welcome-mark" /></div>
+                <p className="welcome-kicker">Your research space</p>
+                <h2>What would you like to explore?</h2>
+                <p>Ask a question, follow a claim, or make sense of a changing story.</p>
+                <div className="prompt-suggestions" aria-label="Suggested questions">
+                  <button className="prompt-card" type="button" onClick={() => setDraft("Explain a complex idea in simple terms")}>
+                    <span className="prompt-card-icon" aria-hidden="true">Aa</span>
+                    <span className="prompt-card-copy"><strong>Make an idea clear</strong><small>Break down a complex topic</small></span>
+                    <span className="prompt-card-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button className="prompt-card" type="button" onClick={() => setDraft("What are the latest developments in science?")}>
+                    <span className="prompt-card-icon" aria-hidden="true">⌕</span>
+                    <span className="prompt-card-copy"><strong>Explore what’s new</strong><small>Find recent developments</small></span>
+                    <span className="prompt-card-arrow" aria-hidden="true">↗</span>
+                  </button>
+                  <button className="prompt-card" type="button" onClick={() => setDraft("Compare the strongest arguments on both sides of a debate")}>
+                    <span className="prompt-card-icon" aria-hidden="true">⇄</span>
+                    <span className="prompt-card-copy"><strong>See both sides</strong><small>Compare arguments and evidence</small></span>
+                    <span className="prompt-card-arrow" aria-hidden="true">↗</span>
+                  </button>
+                </div>
               </div>
             ) : messages.map((message) => (
               <article className={`message message-${message.role}`} key={message.id}>
                 <div className="message-avatar" aria-hidden="true">
-                  {message.role === "user" ? user.username.slice(0, 1).toUpperCase() : "F"}
+                  {message.role === "user" ? user.username.slice(0, 1).toUpperCase() : <BenzeneMark className="benzene-mark assistant-mark" />}
                 </div>
                 <div className="message-body">
-                  <div className="message-label">{message.role === "user" ? "You" : "Fieldnotes"}</div>
+                  <div className="message-label">{message.role === "user" ? "You" : "Benzene"}</div>
                   <p className="message-content">{message.content}</p>
                   {message.sources.length > 0 && (
                     <div className="source-list" aria-label="Answer sources">
@@ -296,8 +406,7 @@ export default function App() {
                           <span className="source-number">{index + 1}</span>
                           <span className="source-copy">
                             <strong>{source.title}</strong>
-                            <span>{source.snippet}</span>
-                            {source.published_date && <small>Published {source.published_date}</small>}
+                            <small>{sourceDomain(source.url)}</small>
                           </span>
                           <span className="source-open" aria-hidden="true">↗</span>
                         </a>
@@ -308,8 +417,12 @@ export default function App() {
               </article>
             ))}
             {sending && (
-              <div className="thinking-line" aria-live="polite">
-                <span className="thinking-pulse" /> Checking sources and reviewing the response…
+              <div className="thinking-line" role="status" aria-live="polite">
+                <span className="thinking-spinner" aria-hidden="true" />
+                <span>
+                  <strong>Working through your question</strong>
+                  <small>Checking safety and preparing an evidence-based response</small>
+                </span>
               </div>
             )}
             {error && <div className="error-banner" role="alert">{error}</div>}
@@ -327,15 +440,15 @@ export default function App() {
                   event.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder="Ask a question…"
+              placeholder="Ask a question, or follow a thread…"
               rows={2}
               maxLength={12000}
               disabled={sending}
             />
             <div className="composer-bottom">
-              <span>Factual questions are checked against live web sources.</span>
+              <span className="composer-hint"><span className="hint-spark" aria-hidden="true">✳</span> Factual questions are checked against live sources.</span>
               <button type="submit" className="send-button" disabled={!draft.trim() || sending}>
-                {sending ? "Checking" : "Send"}<span aria-hidden="true">↗</span>
+                {sending ? "Working" : "Ask"}<span aria-hidden="true">↗</span>
               </button>
             </div>
           </form>
@@ -352,4 +465,17 @@ function GithubMark() {
 
 function LockMark() {
   return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7V4.75a3.5 3.5 0 0 1 7 0V7M3.5 7h9v7h-9z" /></svg>;
+}
+
+function SearchMark() {
+  return <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.8" cy="8.8" r="5.4" /><path d="m13 13 4 4" /></svg>;
+}
+
+function BenzeneMark({ className = "" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M24 3.75 41.5 13.88v20.24L24 44.25 6.5 34.12V13.88L24 3.75Z" />
+      <path d="m27.4 9.45 10.3 5.95M37.7 32.6l-10.3 5.95M10.3 17.55v12.9" />
+    </svg>
+  );
 }

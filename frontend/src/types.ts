@@ -39,3 +39,12 @@ export type ChatResponse = {
   assistant_message: Message;
   search_warning: string | null;
 };
+
+export type ModelProvider = "openrouter" | "groq";
+
+export type ProviderOption = {
+  id: ModelProvider;
+  name: string;
+  model: string;
+  available: boolean;
+};

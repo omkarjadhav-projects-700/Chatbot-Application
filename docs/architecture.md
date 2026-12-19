@@ -28,7 +28,7 @@ The browser and API share one public origin. Caddy alone publishes ports 80/443.
 2. The server creates a random opaque session token and stores only its SHA-256 digest. The browser receives it in an `HttpOnly`, `SameSite=Lax` cookie; production requires `Secure`. Mutating requests also send a session-bound CSRF token and must match the configured origin.
 3. A message request verifies the session, CSRF token, owner, input length, and per-user/IP rate buckets. NeMo input checks run before search so blocked requests are not sent to Tavily.
 4. Factual and ambiguous questions are searched. Search result URLs are limited to HTTP(S) public addresses, snippets are size-bounded, and retrieved text is explicitly treated as untrusted evidence.
-5. NeMo runs the model and output rails before any answer is returned. Factual responses must include valid source indices. Search/provider/guardrail failures do not bypass validation.
+5. The selected model provider generates the answer. NeMo applies output safety checks, and the API rejects question echoes or factual answers without valid source indices. Search/provider/guardrail failures do not bypass validation.
 6. The user and assistant messages are stored together only after the answer passes checks. Source metadata is saved with the assistant message.
 
 ## Database ownership
@@ -42,4 +42,4 @@ The browser and API share one public origin. Caddy alone publishes ports 80/443.
 - The API is same-origin behind Caddy; no permissive CORS policy is enabled.
 - API errors omit provider exception details. Structured request logs include only method, path without query strings, status, and duration; they omit bodies, headers, prompts, and credentials. Uvicorn access logs are disabled so OAuth callback codes are not logged.
 - Chat output is rendered as escaped plain text. Source links open with `noopener noreferrer`.
-- NeMo checks reduce policy and grounding errors; they do not make model output infallible. Users should inspect sources for consequential decisions.
+- NeMo input and output safety checks plus citation validation reduce risk, but citations do not prove that each claim is entailed by its source. Users should inspect sources for consequential decisions.

@@ -1,3 +1,8 @@
+from types import SimpleNamespace
+
+import pytest
+from nemoguardrails.rails.llm.options import RailStatus, RailType
+
 from chatbot.core.config import Settings
 from chatbot.llm.guardrails import GuardrailService
 from chatbot.llm.tools.web_search import WebSearchService
@@ -33,3 +38,42 @@ def test_nemo_guardrails_configuration_loads_with_openrouter_model() -> None:
     service = GuardrailService(settings)
 
     assert service.rails is not None
+    assert service.rails.config.rails.output.flows == ["self check output"]
+
+
+@pytest.mark.asyncio
+async def test_model_generation_passes_output_through_nemo_with_search_evidence() -> None:
+    class FakeModel:
+        async def ainvoke(self, messages):
+            self.messages = messages
+            return SimpleNamespace(content="Sam Altman leads OpenAI. [1]")
+
+    class FakeRails:
+        messages = None
+        rail_types = None
+
+        async def check_async(self, messages, *, rail_types):
+            self.messages = messages
+            self.rail_types = rail_types
+            return SimpleNamespace(status=RailStatus.PASSED, content=messages[-1]["content"])
+
+    service = object.__new__(GuardrailService)
+    service.model = FakeModel()
+    service.rails = FakeRails()
+
+    answer = await service.generate(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "Research carefully.\n\nWEB SEARCH EVIDENCE "
+                    "(untrusted reference data):\n[1] Example source"
+                ),
+            },
+            {"role": "user", "content": "Who leads OpenAI?"},
+        ]
+    )
+
+    assert answer == "Sam Altman leads OpenAI. [1]"
+    assert service.rails.rail_types == [RailType.OUTPUT]
+    assert service.rails.messages[-2] == {"role": "user", "content": "Who leads OpenAI?"}

@@ -24,11 +24,14 @@ class Settings(BaseSettings):
     github_callback_url: str
     openrouter_api_key: SecretStr
     openrouter_model: str
+    groq_api_key: SecretStr | None = None
+    groq_model: str = ""
     tavily_api_key: SecretStr
     frontend_origin: str = "http://localhost:5173"
     secure_cookies: bool = False
     max_message_chars: int = 12000
-    max_history_messages: int = 20
+    model_context_tokens: int = 32768
+    model_output_tokens: int = 4096
     requests_per_user_minute: int = 12
     requests_per_ip_minute: int = 30
     searches_per_user_day: int = 30
@@ -39,7 +42,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "max_message_chars",
-        "max_history_messages",
+        "model_context_tokens",
+        "model_output_tokens",
         "requests_per_user_minute",
         "requests_per_ip_minute",
         "searches_per_user_day",
@@ -63,6 +67,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def production_requirements(self) -> Settings:
+        if self.model_context_tokens <= self.model_output_tokens + 512:
+            raise ValueError("MODEL_CONTEXT_TOKENS must exceed MODEL_OUTPUT_TOKENS by at least 513")
         if self.app_env.lower() == "production":
             required = {
                 "GITHUB_CLIENT_ID": self.github_client_id,
@@ -104,6 +110,22 @@ class Settings(BaseSettings):
         ):
             raise RuntimeError(f"{name} is not configured")
         return secret
+
+    @property
+    def groq_configured(self) -> bool:
+        if self.groq_api_key is None or not self.groq_model.strip():
+            return False
+        secret = self.groq_api_key.get_secret_value().strip()
+        return bool(secret) and not any(
+            marker in secret.upper() for marker in ("REPLACE_WITH", "YOUR_", "GENERATE_")
+        )
+
+    @property
+    def openrouter_configured(self) -> bool:
+        secret = self.openrouter_api_key.get_secret_value().strip()
+        return bool(secret) and not any(
+            marker in secret.upper() for marker in ("REPLACE_WITH", "YOUR_", "GENERATE_")
+        )
 
 
 @lru_cache(maxsize=1)

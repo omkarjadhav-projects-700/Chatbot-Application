@@ -41,9 +41,10 @@ For local development, register a separate OAuth app with callback `http://local
 
 - Create an OpenRouter API key and set `OPENROUTER_API_KEY`.
 - Select a model available to your OpenRouter account and set its exact identifier in `OPENROUTER_MODEL`.
+- Optionally set `GROQ_API_KEY` to enable a fallback through Groq. Set `GROQ_MODEL` to the exact Groq model ID you want to use; `.env.example` uses `qwen/qwen3.8-27b`. Leave the key empty to use OpenRouter only.
 - Create a Tavily API key and set `TAVILY_API_KEY`.
 
-NeMo Guardrails runs inside the FastAPI process and uses the configured OpenRouter model. The baseline does not require a separate NVIDIA NIM service or NVIDIA API key. NeMo safety and fact-check flows make additional model calls, so include their latency and cost in provider limits.
+NeMo Guardrails runs inside the FastAPI process. Benzene uses OpenRouter by default, and the provider control in the chat header lets an authenticated user choose either configured provider. The selected provider is tried first; the other configured provider is used as fallback if that call fails. The baseline does not require a separate NVIDIA NIM service or NVIDIA API key. Input and output safety rails make additional model calls, so include their latency and cost in provider limits. Answers based on web search must include valid source indices, but citation checks do not prove that every claim is entailed by its source. Groq's Qwen 3.8 27B is currently marked Preview and has free-tier usage limits; check the current Groq rate-limit page before relying on it for sustained traffic.
 
 ## 5. Configure production URLs
 
@@ -115,7 +116,7 @@ Use Python 3.12+, uv, Node.js 24+, npm, and PostgreSQL. Set development values i
 ```sh
 uv sync --project backend --group dev
 uv run --project backend alembic -c backend/alembic.ini upgrade head
-uv run --project backend uvicorn chatbot.main:app --reload --port 8000 --no-access-log
+uv run --project backend uvicorn chatbot.main:app --reload --reload-dir backend/src --reload-include "*.yml" --port 8000 --no-access-log
 ```
 
 In another terminal:

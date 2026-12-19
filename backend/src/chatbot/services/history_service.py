@@ -59,12 +59,23 @@ class HistoryService:
         return list(result.all()), int(total or 0)
 
     async def recent_history(
-        self, db: AsyncSession, conversation_id: uuid.UUID, limit: int
+        self, db: AsyncSession, conversation_id: uuid.UUID, token_budget: int
     ) -> list[dict[str, str]]:
-        result = await db.scalars(
+        result = await db.stream_scalars(
             select(Message)
             .where(Message.conversation_id == conversation_id)
             .order_by(Message.created_at.desc(), Message.id.desc())
-            .limit(limit)
+            .execution_options(yield_per=100)
         )
-        return [{"role": item.role, "content": item.content} for item in reversed(result.all())]
+        selected: list[dict[str, str]] = []
+        used_tokens = 0
+        try:
+            async for item in result:
+                estimated_tokens = max(1, (len(item.content.encode("utf-8")) + 2) // 3) + 8
+                if used_tokens + estimated_tokens > token_budget:
+                    break
+                selected.append({"role": item.role, "content": item.content})
+                used_tokens += estimated_tokens
+        finally:
+            await result.close()
+        return list(reversed(selected))

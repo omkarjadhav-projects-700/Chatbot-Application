@@ -1,0 +1,9 @@
+1. backend:
+
+uv run --project backend alembic -c backend/alembic.ini upgrade head
+uv run --project backend uvicorn chatbot.main:app --reload --reload-dir backend/src --reload-include "*.yml" --port 8000 --no-access-log
+
+
+2. frontend:
+
+npm --prefix frontend run dev

@@ -54,7 +54,7 @@ def create_app(
             await get_engine().dispose()
 
     app = FastAPI(
-        title="Evidence Chatbot API",
+        title="Benzene API",
         version="1.0.0",
         description="Authenticated, source-backed conversational research API.",
         docs_url="/api/docs" if settings and settings.app_env.lower() != "production" else None,
