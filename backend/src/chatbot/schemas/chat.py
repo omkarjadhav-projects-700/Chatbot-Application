@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -8,6 +9,7 @@ from chatbot.schemas.common import MessageResponse
 
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
+    provider: Literal["openrouter", "groq"] = "openrouter"
 
     @field_validator("content")
     @classmethod
@@ -21,6 +23,13 @@ class ChatResponse(BaseModel):
     user_message: MessageResponse
     assistant_message: MessageResponse
     search_warning: str | None = None
+
+
+class ProviderOption(BaseModel):
+    id: Literal["openrouter", "groq"]
+    name: str
+    model: str
+    available: bool
 
 
 class ConversationCreate(BaseModel):

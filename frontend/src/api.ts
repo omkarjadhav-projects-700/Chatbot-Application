@@ -1,4 +1,12 @@
-import type { ChatResponse, Conversation, Message, Page, User } from "./types";
+import type {
+  ChatResponse,
+  Conversation,
+  Message,
+  ModelProvider,
+  Page,
+  ProviderOption,
+  User,
+} from "./types";
 
 type ApiErrorBody = { error?: { message?: string; code?: string } };
 let csrfToken: string | null = null;
@@ -36,6 +44,7 @@ async function fetchCsrfToken(): Promise<string> {
 
 export const api = {
   currentUser: () => request<User>("/api/v1/auth/me"),
+  providers: () => request<ProviderOption[]>("/api/v1/providers"),
   conversations: () =>
     request<Page<Conversation>>("/api/v1/conversations?limit=100&offset=0"),
   createConversation: (title?: string) =>
@@ -47,10 +56,10 @@ export const api = {
     request<{ conversation_id: string; items: Message[]; limit: number; offset: number; total: number }>(
       `/api/v1/conversations/${encodeURIComponent(id)}/messages?limit=100&offset=0`,
     ),
-  sendMessage: (conversationId: string, content: string) =>
+  sendMessage: (conversationId: string, content: string, provider: ModelProvider) =>
     request<ChatResponse>(
       `/api/v1/conversations/${encodeURIComponent(conversationId)}/messages`,
-      { method: "POST", body: JSON.stringify({ content }) },
+      { method: "POST", body: JSON.stringify({ content, provider }) },
     ),
   deleteConversation: (id: string) =>
     request<void>(`/api/v1/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }),

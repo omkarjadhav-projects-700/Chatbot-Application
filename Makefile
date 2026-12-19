@@ -24,4 +24,4 @@ frontend-build:
 
 dev:
 	uv run --project backend --no-sync alembic -c backend/alembic.ini upgrade head
-	uv run --project backend --no-sync uvicorn chatbot.main:app --reload --port 8000 --no-access-log
+	uv run --project backend --no-sync uvicorn chatbot.main:app --reload --reload-dir backend/src --reload-include "*.yml" --port 8000 --no-access-log

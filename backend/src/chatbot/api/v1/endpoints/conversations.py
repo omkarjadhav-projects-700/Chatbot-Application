@@ -14,7 +14,12 @@ from chatbot.api.dependencies import (
     get_current_user,
     require_csrf,
 )
-from chatbot.core.exceptions import GuardrailBlocked, RateLimitExceeded, SearchUnavailable
+from chatbot.core.exceptions import (
+    AnswerUnavailable,
+    GuardrailBlocked,
+    RateLimitExceeded,
+    SearchUnavailable,
+)
 from chatbot.core.rate_limit import consume_bucket
 from chatbot.db.models import Conversation, Message
 from chatbot.schemas.chat import (
@@ -157,13 +162,14 @@ async def create_message(
         )
         await db.commit()
         recent = await history_service.recent_history(
-            db, conversation_id, settings.max_history_messages
+            db, conversation_id, settings.model_context_tokens
         )
         result = await _chat_service(request).answer(
             question=payload.content,
             user_id=auth.user.id,
             history=recent,
             db=db,
+            provider=payload.provider,
         )
     except RateLimitExceeded as exc:
         raise HTTPException(
@@ -179,6 +185,10 @@ async def create_message(
         raise HTTPException(
             status_code=503,
             detail="Safety checks could not approve a response. Please retry later.",
+        ) from exc
+    except AnswerUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail=str(exc), headers={"Retry-After": "10"}
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
