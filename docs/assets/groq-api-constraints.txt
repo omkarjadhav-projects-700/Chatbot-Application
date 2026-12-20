@@ -1,0 +1,6 @@
+"""
+
+1. Provider Context Cap: Although Qwen3.8-27B natively supports 262K–1M tokens, Groq's LPU deployment restricts it to 131,072 total tokens (input + reasoning + output combined) and 16,384 max output tokens. There is no API parameter or tier upgrade on Groq that raises this above 131K.
+2. Free Tier TPM Bottleneck: On Groq's free plan, qwen/qwen3.8-27b is limited to 8,000 TPM and 200,000 TPD. Sending a single request larger than ~8,000 tokens triggers a 429 Too Many Requests error.
+
+"""
